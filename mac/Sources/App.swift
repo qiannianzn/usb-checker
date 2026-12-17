@@ -288,7 +288,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         return false
     }
 
-    func windowWillClose(_ notification: Notification) { NSApp.terminate(nil) }
+    /// 点关闭按钮时只隐藏主窗口并留在右上角状态栏，点「退出」或 ⌘Q 才真正退出
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        sender.orderOut(nil)
+        return false
+    }
 }
 
 @main
