@@ -59,9 +59,26 @@ final class Store: ObservableObject {
         var seen = Set<String>()
         return sorted.filter { seen.insert($0.prefKey).inserted }
     }
-    var sidebarDevices: [Device] { sorted.filter { settings.isShown($0) } }
+    var sidebarDevices: [Device] { sorted.filter { settings.isShown($0) && !isOfflineDuplicate($0) } }
     var treeDevices: [Device] { DeviceOrder.sortTree(settings.order, devices).filter { $0.isHub || !settings.hideInTree || settings.isShown($0) } }
     var treeOthers: [Device] { DeviceOrder.sort(settings.order, others).filter { !settings.hideInTree || settings.isShown($0) } }
+
+    /// 2.4G 接收器当前离线，且同名蓝牙设备正在连接并显示时，在侧边栏和状态栏弹窗里隐藏离线接收器以免重复。
+    private func isOfflineDuplicate(_ device: Device) -> Bool {
+        guard device.key.hasPrefix("usb:"), device.battery?.online == false,
+              let linked = device.linkedName, !linked.contains(" + ") else { return false }
+        return others.contains { other in
+            bluetoothOf[other.key] != nil && settings.isShown(other) && Store.sameModelName(linked, other.name)
+        }
+    }
+
+    /// 判断接收器上报的设备名和蓝牙设备名是不是同一台设备（如 "G913 TKL LIGHTSPEED ..." 与 "G913 TKL"）
+    static func sameModelName(_ a: String, _ b: String) -> Bool {
+        let x = a.trimmingCharacters(in: .whitespaces).lowercased()
+        let y = b.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !x.isEmpty, !y.isEmpty else { return false }
+        return x == y || x.hasPrefix(y + " ") || y.hasPrefix(x + " ")
+    }
 
     func start() {
         watchUSB()
@@ -498,6 +515,7 @@ final class Store: ObservableObject {
             let lowest = online.min { ($0.battery.percent ?? 101) < ($1.battery.percent ?? 101) }
             device.battery = (lowest ?? sorted.first)?.battery
         }
+        if !logi.isEmpty { objectWillChange.send() }
         remindLowBattery()
     }
 }

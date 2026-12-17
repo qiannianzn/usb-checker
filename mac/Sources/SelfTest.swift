@@ -61,6 +61,17 @@ enum SelfTest {
         store.apply(found)
         check("蓝牙耳机出现在列表里，键盘不重复列", Set(store.others.map(\.name)) == ["EDIFIER", "Buds"])
         check("蓝牙耳机有图标和电量", store.others.allSatisfy { $0.kind == .audio && $0.battery?.percent != nil })
+        check("同名设备匹配：完整型号名能对上蓝牙短名",
+              Store.sameModelName("G913 TKL LIGHTSPEED Wireless", "G913 TKL")
+              && Store.sameModelName("G913 TKL", "G913 TKL")
+              && !Store.sameModelName("G913", "G9130"))
+        mouse.linkedName = "EDIFIER Wireless"
+        mouse.battery = Battery(percent: nil, online: false)
+        check("蓝牙在线时侧边栏自动隐藏离线接收器，主窗口保留物理口", !sidebar().contains("Mouse") && tree().contains("Mouse"))
+        mouse.battery = Battery(percent: 80, online: true)
+        check("切回 2.4G 在线后侧边栏恢复显示接收器", sidebar().contains("Mouse"))
+        mouse.linkedName = nil
+        mouse.battery = nil
         print("这台电脑上的蓝牙设备：\(BluetoothDevice.readConnected().count) 个")
 
         // 低电量
