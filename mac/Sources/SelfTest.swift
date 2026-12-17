@@ -55,6 +55,8 @@ enum SelfTest {
         check("蓝牙设备的类型", found.map(\.kind) == [.audio, .audio, .keyboard])
         check("蓝牙电量，左右耳取低的", found.map(\.percent) == [60, 40, nil])
         check("蓝牙地址写法不同也能对上", found[2].matches(address: BluetoothDevice.normalize("aa-bb-cc-00-11-44"), name: "x"))
+        check("BLE 优先用 DeviceAddress 而不是序列号", BluetoothDevice.hidAddress(deviceAddress: "dd-cc-91-90-61-66", serialNumber: "CF3E9D7C91247158") == "DDCC91906166"
+            && BluetoothDevice.hidAddress(deviceAddress: nil, serialNumber: "aa-bb-cc-00-11-44") == "AABBCC001144")
         check("看不懂的内容当作没有设备", BluetoothDevice.parse(Data("oops".utf8)).isEmpty)
         store.apply(found)
         check("蓝牙耳机出现在列表里，键盘不重复列", Set(store.others.map(\.name)) == ["EDIFIER", "Buds"])
@@ -124,6 +126,16 @@ enum SelfTest {
         check("顺序会存下来", AppSettings(saved: UserDefaults(suiteName: suite)!).order == settings.order)
         snapshot(panel, folder, "sidebar")
 
+        let popover = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 290, height: 420), styleMask: [.titled], backing: .buffered, defer: false)
+        popover.isReleasedWhenClosed = false
+        popover.appearance = NSAppearance(named: .darkAqua)
+        popover.contentView = NSHostingView(rootView: StatusPopoverView(store: store, settings: settings, openMain: {}, openSidebar: {}, toggleLock: {}, quit: {})
+            .background(Theme.panel))
+        popover.orderFront(nil)
+        settle()
+        snapshot(popover, folder, "status-popover")
+        popover.close()
+
         for language in ["zh", "en", "ja"] {
             settings.language = language
             let customize = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 320, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
@@ -188,6 +200,18 @@ enum SelfTest {
         pad[53] = 0x17
         pad[30] = 0x1B
         check("PS5 手柄 75% 正在充电，PS4 手柄充满", V.parseDualSense(pad) == level(75, true) && V.parseDualShock4(pad) == level(100, true))
+        let shortMsg = HidPP.buildMessage([0x01, 0x00, 0x1B, 0x00, 0x00, 0x5A], longOnly: false)
+        let bleMsg = HidPP.buildMessage([0xFF, 0x00, 0x1B, 0x00, 0x00, 0x5A], longOnly: true)
+        check("罗技报文：USB 用短报文，BLE 强制长报文", shortMsg.count == 7 && shortMsg[0] == 0x10 && bleMsg.count == 20 && bleMsg[0] == 0x11 && bleMsg[1] == 0xFF)
+        let stripped = [UInt8](repeating: 0, count: 19)
+        check("罗技报文过滤：忽略普通键盘报文，缺失报文号时自动补回",
+              HidPP.normalizeReport([0x01, 0, 0, 4, 0, 0, 0, 0], reportID: 1) == nil
+              && HidPP.normalizeReport([0x11, 0xFF, 0, 0x1B, 4, 2, 0x5A], reportID: 0x11)?.first == 0x11
+              && HidPP.normalizeReport([0xFF] + stripped.dropFirst(), reportID: 0x11)?.count == 20)
+        check("罗技电量解析：统一/旧式/电压三种协议",
+              HidPP.parseBattery(feature: 0x1004, reply: [75, 0, 1] + [UInt8](repeating: 0, count: 13)) == Battery(percent: 75, charging: true)
+              && HidPP.parseBattery(feature: 0x1000, reply: [85, 70, 0] + [UInt8](repeating: 0, count: 13)) == Battery(percent: 85, charging: false)
+              && HidPP.parseBattery(feature: 0x1001, reply: [0x0F, 0xA0, 0x00] + [UInt8](repeating: 0, count: 13)).approximate)
         print("这台电脑上能读电量的 USB 设备：\(V.readAll().count) 个")
     }
 

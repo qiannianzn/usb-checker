@@ -44,7 +44,7 @@ enum VendorBattery {
             let level = model.read(channel, product)
             channel.close()
             let battery = Battery(percent: level?.percent, charging: level?.charging ?? false, online: level != nil)
-            result[location] = LogiReading(location: location, index: 0, name: nil, battery: battery)
+            result[location] = LogiReading(deviceKey: "usb:\(location)", index: 0, name: nil, battery: battery)
         }
         return Array(result.values)
     }

@@ -266,7 +266,9 @@ final class Store: ObservableObject {
             location: text(kIOHIDTransportKey) == "USB" ? number(kIOHIDLocationIDKey)?.uint32Value : nil,
             usage: number(kIOHIDPrimaryUsageKey)?.intValue ?? 0,
             product: text(kIOHIDProductKey) ?? "输入设备",
-            address: text(kIOHIDTransportKey)?.hasPrefix("Bluetooth") == true ? BluetoothDevice.normalize(text(kIOHIDSerialNumberKey) ?? "") : nil)
+            address: text(kIOHIDTransportKey)?.hasPrefix("Bluetooth") == true
+                ? BluetoothDevice.hidAddress(deviceAddress: text("DeviceAddress"), serialNumber: text(kIOHIDSerialNumberKey))
+                : nil)
         scheduleRefresh()
     }
 
@@ -466,7 +468,7 @@ final class Store: ObservableObject {
                 self.logi.removeAll()
                 for item in readings {
                     var reading = item
-                    let key = "\(item.location)|\(item.index)"
+                    let key = "\(item.deviceKey)|\(item.index)"
                     // 休眠时读不到电量：保留上次的名字和读数
                     if !item.battery.online, let last = old[key] {
                         reading = last
@@ -481,8 +483,8 @@ final class Store: ObservableObject {
     }
 
     private func applyLogi() {
-        for (location, group) in Dictionary(grouping: logi.values, by: { $0.location }) {
-            guard let device = devices.first(where: { $0.key == "usb:\(location)" }) else { continue }
+        for (deviceKey, group) in Dictionary(grouping: logi.values, by: { $0.deviceKey }) {
+            guard let device = all.first(where: { $0.key == deviceKey }) else { continue }
             device.canReadBattery = true
             let sorted = group.sorted { $0.index < $1.index }
             let names = sorted.compactMap(\.name)
